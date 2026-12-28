@@ -1,0 +1,12 @@
+$body = @{
+  name       = "CAM-TEST"
+  deviceType = "CAMERA"
+  status     = "ONLINE"
+  cpuLoad    = 10.5
+  zone       = "Трасса 2"
+} | ConvertTo-Json
+
+Invoke-RestMethod -Uri "http://localhost:8082/api/v1/devices" `
+  -Method Post `
+  -ContentType "application/json" `
+  -Body $body

@@ -1,0 +1,70 @@
+<svg class="dark " xmlns="http://www.w3.org/2000/svg" viewBox="0 0 740 204" width="740" height="204" id="m216f55__root" data-diagram-type="ascii">
+  <style data-mercat-style="universal">.mercat text{font-family:'Google Sans',Roboto,Arial,sans-serif;fill:var(--m-text);dominant-baseline:central}.mercat .m-node .m-shape{fill:var(--m-node-fill);stroke:var(--m-node-stroke);stroke-width:1.5px}.mercat .m-edge .m-path{fill:none;stroke:var(--m-line);stroke-width:1.5px}.mercat .m-note .m-shape{fill:var(--m-note-fill);stroke:var(--m-note-stroke);stroke-width:1px}.mercat .m-note .m-label{fill:var(--m-note-text)}.mercat .t-label{font-size:13px;font-weight:500}</style>
+  <style data-mercat-style="theme-light">#m216f55__root{--m-bg:#ffffff;--m-text:#1f1f1f;--m-line:#545454;--m-node-fill:#f8f9fa;--m-node-stroke:#747775;--m-note-fill:#fef9e7;--m-note-stroke:#f39c12;--m-note-text:#1f1f1f}</style>
+  <style data-mercat-style="theme-dark">#m216f55__root.dark{--m-bg:#1f1f1f;--m-text:#e3e3e3;--m-line:#bfbfbf;--m-node-fill:#2d2e30;--m-node-stroke:#8e918f;--m-note-fill:#69550d;--m-note-stroke:#f39c12;--m-note-text:#e3e3e3}</style>
+  <style data-mercat-style="type">#m216f55__root .rect-pill,#m216f55__root .stadium-pill{fill:var(--m-bg);stroke:var(--m-node-stroke);stroke-width:1.5px}#m216f55__root .label-text{fill:var(--m-text);font-size:13px;font-weight:500;white-space:pre}#m216f55__root .arrow-line,#m216f55__root .bus-line{fill:none;stroke:var(--m-line);stroke-width:1.5px;stroke-linecap:round;stroke-linejoin:round}#m216f55__root .annotation-text{fill:var(--m-text);font-size:12px;font-weight:500;white-space:pre}</style>
+  <style data-mercat-style="diagram">#m216f55__root text{font-family:Google Sans Mono, Roboto Mono, monospace}</style>
+  <g class="mercat mercat-ascii">
+    <defs>
+      <marker id="m216f55__mk-arrow" refX="9.45" refY="3.4" markerWidth="10.8" markerHeight="6.8" markerUnits="userSpaceOnUse" orient="auto-start-reverse">
+        <path d="M 0 0 L 10.8 3.4 L 0 6.8 Z" class="m-marker" fill="var(--m-line)" stroke="none"/>
+      </marker>
+    </defs>
+    <g class="m-node shape inner" id="m216f55__node__n0" data-role="step">
+      <rect x="15" y="15" width="183" height="20" rx="3" ry="3" class="m-shape rect-pill"/>
+      <text x="106.5" y="25" class="m-label t-label label-text" text-anchor="middle">Генератор / Импорт</text>
+    </g>
+    <g class="m-node shape inner" id="m216f55__node__n1" data-role="step">
+      <rect x="15" y="81" width="259.5" height="20" rx="3" ry="3" class="m-shape rect-pill"/>
+      <text x="144.75" y="91" class="m-label t-label label-text" text-anchor="middle">1. Сервис приема (Ingestor)</text>
+    </g>
+    <g class="m-node shape inner" id="m216f55__node__n2" data-role="step">
+      <rect x="296.35" y="81" width="121.8" height="20" rx="10" ry="10" class="m-shape stadium-pill"/>
+      <text x="357.25" y="91" class="m-label t-label label-text" text-anchor="middle">Kafka Topic</text>
+    </g>
+    <g class="m-node shape inner" id="m216f55__node__n3" data-role="step">
+      <rect x="448.5" y="81" width="276.5" height="20" rx="3" ry="3" class="m-shape rect-pill"/>
+      <text x="586.75" y="91" class="m-label t-label label-text" text-anchor="middle">2. Сервис аналитики (BI Core)</text>
+    </g>
+    <g class="m-node shape inner" id="m216f55__node__n4" data-role="step">
+      <rect x="487.2" y="103" width="207.6" height="20" rx="10" ry="10" class="m-shape stadium-pill"/>
+      <text x="591" y="113" class="m-label t-label label-text" text-anchor="middle">Spring Boot + Consumer</text>
+    </g>
+    <g class="m-node shape inner" id="m216f55__node__n5" data-role="step">
+      <rect x="15" y="169" width="259.5" height="20" rx="3" ry="3" class="m-shape rect-pill"/>
+      <text x="144.75" y="179" class="m-label t-label label-text" text-anchor="middle">BI-клиент (React / ECharts)</text>
+    </g>
+    <g class="m-node shape inner" id="m216f55__node__n6" data-role="step">
+      <rect x="312.3" y="169" width="98.4" height="20" rx="10" ry="10" class="m-shape stadium-pill"/>
+      <text x="361.5" y="179" class="m-label t-label label-text" text-anchor="middle">REST API</text>
+    </g>
+    <g class="m-node shape inner" id="m216f55__node__n7" data-role="step">
+      <rect x="474" y="169" width="200" height="20" rx="3" ry="3" class="m-shape rect-pill"/>
+      <text x="574" y="179" class="m-label t-label label-text" text-anchor="middle">PostgreSQL (Витрины)</text>
+    </g>
+    <g class="m-edge" id="m216f55__edge__n1__n2__0" data-role="connector">
+      <line x1="274.5" y1="91" x2="296.35" y2="91" class="m-path bus-line"/>
+    </g>
+    <g class="m-edge" id="m216f55__edge__n2__n3__0" data-role="connector">
+      <line x1="418.15" y1="91" x2="447.15" y2="91" class="m-path arrow-line" marker-end="url(#m216f55__mk-arrow)"/>
+    </g>
+    <g class="m-edge" id="m216f55__edge__n6__n5__0" data-role="connector">
+      <line x1="312.3" y1="179" x2="275.85" y2="179" class="m-path arrow-line" marker-end="url(#m216f55__mk-arrow)"/>
+    </g>
+    <g class="m-edge" id="m216f55__edge__n6__n7__0" data-role="connector">
+      <line x1="410.7" y1="179" x2="474" y2="179" class="m-path bus-line"/>
+    </g>
+    <g class="m-edge" id="m216f55__edge__n0__n1__0" data-role="connector">
+      <line x1="93.75" y1="35" x2="93.75" y2="79.65" class="m-path arrow-line" marker-end="url(#m216f55__mk-arrow)"/>
+    </g>
+    <g class="m-edge" id="m216f55__edge__n4__n7__0" data-role="connector">
+      <line x1="586.75" y1="123" x2="586.75" y2="167.65" class="m-path arrow-line" marker-end="url(#m216f55__mk-arrow)"/>
+    </g>
+    <g class="m-node m-note" id="m216f55__note__a0" data-role="annotation">
+      <text x="106.5" y="47" class="m-label t-label annotation-text" text-anchor="start">(POST /api/events)</text>
+    </g>
+    <g class="m-node m-note" id="m216f55__note__a1" data-role="annotation">
+      <text x="38.5" y="113" class="m-label t-label annotation-text" text-anchor="start">(Spring Boot + Producer)</text>
+    </g>
+  </g>
+</svg>

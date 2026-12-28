@@ -1,0 +1,95 @@
+services:
+  postgres:
+    image: postgres:16
+    container_name: sopka-postgres
+    environment:
+      POSTGRES_DB: sopka_watch
+      POSTGRES_USER: sopka
+      POSTGRES_PASSWORD: sopka_dev
+    ports:
+      - "5432:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U sopka -d sopka_watch"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+    restart: unless-stopped
+
+  kafka:
+    image: apache/kafka:4.1.1
+    container_name: sopka-kafka
+    ports:
+      - "9092:9092" # внешний listener (хост)
+      - "29092:29092" # внутренний listener (контейнеры)
+    environment:
+      KAFKA_NODE_ID: 1
+      KAFKA_PROCESS_ROLES: broker,controller
+      KAFKA_LISTENERS: PLAINTEXT://:9092,PLAINTEXT_INTERNAL://:29092,CONTROLLER://:9093
+      KAFKA_ADVERTISED_LISTENERS: PLAINTEXT://localhost:9092,PLAINTEXT_INTERNAL://kafka:29092
+      KAFKA_CONTROLLER_LISTENER_NAMES: CONTROLLER
+      KAFKA_LISTENER_SECURITY_PROTOCOL_MAP: CONTROLLER:PLAINTEXT,PLAINTEXT:PLAINTEXT,PLAINTEXT_INTERNAL:PLAINTEXT
+      KAFKA_CONTROLLER_QUORUM_VOTERS: 1@localhost:9093
+      KAFKA_INTER_BROKER_LISTENER_NAME: PLAINTEXT_INTERNAL
+      KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR: 1
+      KAFKA_TRANSACTION_STATE_LOG_REPLICATION_FACTOR: 1
+      KAFKA_TRANSACTION_STATE_LOG_MIN_ISR: 1
+      KAFKA_GROUP_INITIAL_REBALANCE_DELAY_MS: 0
+      KAFKA_AUTO_CREATE_TOPICS_ENABLE: "true"
+    volumes:
+      - kafka_data:/var/lib/kafka/data
+    restart: unless-stopped
+
+  frontend:
+    build:
+      context: ./bi-frontend
+      dockerfile: Dockerfile
+    container_name: sopka-frontend
+    ports:
+      - "3000:5173"
+    depends_on:
+      - kafka
+    restart: unless-stopped
+
+  ingestor-service:
+    build:
+      context: ./ingestor-service
+      dockerfile: Dockerfile
+    container_name: sopka-ingestor
+    ports:
+      - "8081:8081"
+    environment:
+      SPRING_DATASOURCE_URL: jdbc:postgresql://postgres:5432/sopka_watch
+      SPRING_DATASOURCE_USERNAME: sopka
+      SPRING_DATASOURCE_PASSWORD: sopka_dev
+      SPRING_KAFKA_BOOTSTRAP_SERVERS: kafka:29092
+    depends_on:
+      postgres:
+        condition: service_healthy
+      kafka:
+        condition: service_started
+    restart: unless-stopped
+
+  analytics-service:
+    build:
+      context: ./analytics-service
+      dockerfile: Dockerfile
+    container_name: sopka-analytics
+    ports:
+      - "8082:8082"
+    environment:
+      SPRING_DATASOURCE_URL: jdbc:postgresql://postgres:5432/sopka_watch
+      SPRING_DATASOURCE_USERNAME: sopka
+      SPRING_DATASOURCE_PASSWORD: sopka_dev
+      SPRING_KAFKA_BOOTSTRAP_SERVERS: kafka:29092
+    depends_on:
+      postgres:
+        condition: service_healthy
+      kafka:
+        condition: service_started
+    restart: unless-stopped
+
+volumes:
+  postgres_data:
+  kafka_data:

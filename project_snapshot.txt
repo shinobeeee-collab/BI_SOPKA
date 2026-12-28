@@ -1,0 +1,771 @@
+﻿### ROOT: C:\Users\Ilya\Desktop\BI_diplom
+### DATE: 2026-12-12T11:11:41.4903344+07:00
+
+===== TREE =====
+DIR  analytics-service
+DIR  bi-frontend
+DIR  infra
+DIR  ingestor-service
+FILE $null
+FILE DAIRY.MD
+FILE diagram.svg
+FILE Docker Desktop.lnk
+FILE docker-compose.yml
+FILE project_snapshot.txt
+FILE README.MD
+FILE README_2.md
+FILE TODO.MD
+DIR  analytics-service\src
+FILE analytics-service\HELP.md
+FILE analytics-service\mvnw
+FILE analytics-service\mvnw.cmd
+FILE analytics-service\pom.xml
+DIR  analytics-service\src\main
+DIR  analytics-service\src\test
+DIR  analytics-service\src\main\java
+DIR  analytics-service\src\main\resources
+DIR  analytics-service\src\main\java\ru
+DIR  analytics-service\src\main\java\ru\sopka
+DIR  analytics-service\src\main\java\ru\sopka\analytics
+DIR  analytics-service\src\main\java\ru\sopka\analytics\device
+FILE analytics-service\src\main\java\ru\sopka\analytics\AnalyticsServiceApplication.java
+FILE analytics-service\src\main\java\ru\sopka\analytics\device\Device.java
+FILE analytics-service\src\main\java\ru\sopka\analytics\device\DeviceController.java
+FILE analytics-service\src\main\java\ru\sopka\analytics\device\DeviceRepository.java
+DIR  analytics-service\src\main\resources\db
+FILE analytics-service\src\main\resources\application.properties
+DIR  analytics-service\src\main\resources\db\changelog
+FILE analytics-service\src\main\resources\db\changelog\db.changelog-master.yaml
+DIR  analytics-service\src\test\java
+DIR  analytics-service\src\test\java\ru
+DIR  analytics-service\src\test\java\ru\sopka
+DIR  analytics-service\src\test\java\ru\sopka\analytics
+FILE analytics-service\src\test\java\ru\sopka\analytics\AnalyticsServiceApplicationTests.java
+DIR  bi-frontend\public
+DIR  bi-frontend\src
+FILE bi-frontend\.dockerignore.txt
+FILE bi-frontend\.oxlintrc.json
+FILE bi-frontend\Dockerfile
+FILE bi-frontend\index.html
+FILE bi-frontend\package-lock.json
+FILE bi-frontend\package.json
+FILE bi-frontend\README.md
+FILE bi-frontend\tsconfig.app.json
+FILE bi-frontend\tsconfig.json
+FILE bi-frontend\tsconfig.node.json
+FILE bi-frontend\vite.config.ts
+FILE bi-frontend\public\favicon.svg
+FILE bi-frontend\public\icons.svg
+DIR  bi-frontend\src\assets
+DIR  bi-frontend\src\pages
+DIR  bi-frontend\src\services
+DIR  bi-frontend\src\types
+FILE bi-frontend\src\App.css
+FILE bi-frontend\src\App.tsx
+FILE bi-frontend\src\index.css
+FILE bi-frontend\src\main.tsx
+FILE bi-frontend\src\assets\hero.png
+FILE bi-frontend\src\assets\react.svg
+FILE bi-frontend\src\assets\vite.svg
+FILE bi-frontend\src\pages\Dashboard.tsx
+FILE bi-frontend\src\services\api.ts
+FILE bi-frontend\src\types\device.ts
+
+===== FILE: docker-compose.yml =====
+services:
+  postgres:
+    image: postgres:16
+    container_name: sopka-postgres
+    environment:
+      POSTGRES_DB: sopka_watch
+      POSTGRES_USER: sopka
+      POSTGRES_PASSWORD: sopka_dev
+    ports:
+      - "5432:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U sopka -d sopka_watch"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+    restart: unless-stopped
+
+  kafka:
+    image: apache/kafka:4.1.1
+    container_name: sopka-kafka
+    ports:
+      - "9092:9092" # РІРЅРµС€РЅРёР№ listener (С…РѕСЃС‚)
+      - "29092:29092" # РІРЅСѓС‚СЂРµРЅРЅРёР№ listener (РєРѕРЅС‚РµР№РЅРµСЂС‹)
+    environment:
+      KAFKA_NODE_ID: 1
+      KAFKA_PROCESS_ROLES: broker,controller
+      KAFKA_LISTENERS: PLAINTEXT://:9092,PLAINTEXT_INTERNAL://:29092,CONTROLLER://:9093
+      KAFKA_ADVERTISED_LISTENERS: PLAINTEXT://localhost:9092,PLAINTEXT_INTERNAL://kafka:29092
+      KAFKA_CONTROLLER_LISTENER_NAMES: CONTROLLER
+      KAFKA_LISTENER_SECURITY_PROTOCOL_MAP: CONTROLLER:PLAINTEXT,PLAINTEXT:PLAINTEXT,PLAINTEXT_INTERNAL:PLAINTEXT
+      KAFKA_CONTROLLER_QUORUM_VOTERS: 1@localhost:9093
+      KAFKA_INTER_BROKER_LISTENER_NAME: PLAINTEXT_INTERNAL
+      KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR: 1
+      KAFKA_TRANSACTION_STATE_LOG_REPLICATION_FACTOR: 1
+      KAFKA_TRANSACTION_STATE_LOG_MIN_ISR: 1
+      KAFKA_GROUP_INITIAL_REBALANCE_DELAY_MS: 0
+      KAFKA_AUTO_CREATE_TOPICS_ENABLE: "true"
+    volumes:
+      - kafka_data:/var/lib/kafka/data
+    restart: unless-stopped
+
+  frontend:
+    build:
+      context: ./bi-frontend
+      dockerfile: Dockerfile
+    container_name: sopka-frontend
+    ports:
+      - "3000:5173"
+    depends_on:
+      - kafka
+    restart: unless-stopped
+
+  ingestor-service:
+    build:
+      context: ./ingestor-service
+      dockerfile: Dockerfile
+    container_name: sopka-ingestor
+    ports:
+      - "8081:8081"
+    environment:
+      SPRING_DATASOURCE_URL: jdbc:postgresql://postgres:5432/sopka_watch
+      SPRING_DATASOURCE_USERNAME: sopka
+      SPRING_DATASOURCE_PASSWORD: sopka_dev
+      SPRING_KAFKA_BOOTSTRAP_SERVERS: kafka:29092
+    depends_on:
+      postgres:
+        condition: service_healthy
+      kafka:
+        condition: service_started
+    restart: unless-stopped
+
+  analytics-service:
+    build:
+      context: ./analytics-service
+      dockerfile: Dockerfile
+    container_name: sopka-analytics
+    ports:
+      - "8082:8082"
+    environment:
+      SPRING_DATASOURCE_URL: jdbc:postgresql://postgres:5432/sopka_watch
+      SPRING_DATASOURCE_USERNAME: sopka
+      SPRING_DATASOURCE_PASSWORD: sopka_dev
+      SPRING_KAFKA_BOOTSTRAP_SERVERS: kafka:29092
+    depends_on:
+      postgres:
+        condition: service_healthy
+      kafka:
+        condition: service_started
+    restart: unless-stopped
+
+volumes:
+  postgres_data:
+  kafka_data:
+
+
+===== FILE: .env [MISSING] =====
+
+===== FILE: ingestor-service/pom.xml [MISSING] =====
+
+===== FILE: ingestor-service/Dockerfile [MISSING] =====
+
+===== FILE: ingestor-service/.dockerignore [MISSING] =====
+
+===== FILE: ingestor-service/src/main/resources/application.yml [MISSING] =====
+
+===== FILE: ingestor-service/src/main/resources/application.properties [MISSING] =====
+
+===== FILE: analytics-service/pom.xml =====
+<?xml version="1.0" encoding="UTF-8"?>
+<project xmlns="http://maven.apache.org/POM/4.0.0" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+	xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 https://maven.apache.org/xsd/maven-4.0.0.xsd">
+	<modelVersion>4.0.0</modelVersion>
+	<parent>
+		<groupId>org.springframework.boot</groupId>
+		<artifactId>spring-boot-starter-parent</artifactId>
+		<version>3.5.9</version>
+		<relativePath/> <!-- lookup parent from repository -->
+	</parent>
+	<groupId>ru.sopka</groupId>
+	<artifactId>analytics-service</artifactId>
+	<version>0.0.1-SNAPSHOT</version>
+	<name/>
+	<description/>
+	<url/>
+	<licenses>
+		<license/>
+	</licenses>
+	<developers>
+		<developer/>
+	</developers>
+	<scm>
+		<connection/>
+		<developerConnection/>
+		<tag/>
+		<url/>
+	</scm>
+	<properties>
+		<java.version>21</java.version>
+	</properties>
+
+<dependencies>
+    <!-- REST API -->
+    <dependency>
+        <groupId>org.springframework.boot</groupId>
+        <artifactId>spring-boot-starter-web</artifactId>
+    </dependency>
+
+    <!-- Р Р°Р±РѕС‚Р° СЃ Р‘Р” С‡РµСЂРµР· JDBC -->
+    <dependency>
+        <groupId>org.springframework.boot</groupId>
+        <artifactId>spring-boot-starter-jdbc</artifactId>
+    </dependency>
+
+    <!-- PostgreSQL -->
+    <dependency>
+        <groupId>org.postgresql</groupId>
+        <artifactId>postgresql</artifactId>
+        <scope>runtime</scope>
+    </dependency>
+
+    <!-- РџСЂРѕРІРµСЂРєР° РІС…РѕРґСЏС‰РёС… РґР°РЅРЅС‹С… -->
+    <dependency>
+        <groupId>org.springframework.boot</groupId>
+        <artifactId>spring-boot-starter-validation</artifactId>
+    </dependency>
+
+    <!-- РњРёРіСЂР°С†РёРё Р‘Р” -->
+    <dependency>
+        <groupId>org.liquibase</groupId>
+        <artifactId>liquibase-core</artifactId>
+    </dependency>
+
+    <!-- РўРµСЃС‚С‹ -->
+    <dependency>
+        <groupId>org.springframework.boot</groupId>
+        <artifactId>spring-boot-starter-test</artifactId>
+        <scope>test</scope>
+    </dependency>
+</dependencies>
+
+
+	<build>
+		<plugins>
+			<plugin>
+				<groupId>org.springframework.boot</groupId>
+				<artifactId>spring-boot-maven-plugin</artifactId>
+			</plugin>
+		</plugins>
+	</build>
+
+</project>
+
+
+===== FILE: analytics-service/Dockerfile [MISSING] =====
+
+===== FILE: analytics-service/.dockerignore [MISSING] =====
+
+===== FILE: analytics-service/src/main/resources/application.yml [MISSING] =====
+
+===== FILE: analytics-service/src/main/resources/application.properties =====
+spring.application.name=analytics-service
+
+server.port=8082
+
+# PostgreSQL
+spring.datasource.url=jdbc:postgresql://localhost:5432/sopka_watch
+spring.datasource.username=sopka
+spring.datasource.password=sopka_dev
+spring.datasource.driver-class-name=org.postgresql.Driver
+
+# JDBC
+spring.sql.init.mode=never
+
+===== FILE: bi-frontend/package.json =====
+{
+  "name": "bi-frontend",
+  "private": true,
+  "version": "0.0.0",
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "tsc -b && vite build",
+    "lint": "oxlint",
+    "preview": "vite preview"
+  },
+  "dependencies": {
+    "axios": "^1.22.0",
+    "echarts": "^6.1.0",
+    "echarts-for-react": "^3.1.0",
+    "lucide-react": "^1.88.0",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "react-router-dom": "^7.18.7"
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.6",
+    "@types/react": "^19.3.0",
+    "@types/react-dom": "^19.3.0",
+    "@vitejs/plugin-react": "^6.3.0",
+    "oxlint": "^1.94.0",
+    "typescript": "~7.0.2",
+    "vite": "^8.4.0"
+  }
+}
+
+
+===== FILE: bi-frontend/vite.config.ts =====
+import react from '@vitejs/plugin-react'
+import { defineConfig } from 'vite'
+
+// https://vite.dev/config/
+export default defineConfig({
+  plugins: [react()],
+})
+
+
+===== FILE: bi-frontend/src/services/api.ts =====
+import axios from "axios";
+import type { Device } from "../types/device";
+
+export const api = axios.create({
+  baseURL: "http://localhost:8082/api/v1",
+  timeout: 5000,
+});
+
+export const deviceApi = {
+  list: () => api.get<Device[]>("/devices").then((r) => r.data),
+  create: (d: Omit<Device, "id">) => api.post<Device>("/devices", d).then((r) => r.data),
+  update: (id: number, d: Omit<Device, "id">) =>
+    api.put<Device>(`/devices/${id}`, d).then((r) => r.data),
+  remove: (id: number) => api.delete(`/devices/${id}`),
+};
+
+===== JAVA SOURCES =====
+
+--- analytics-service\src\main\java\ru\sopka\analytics\AnalyticsServiceApplication.java ---
+package ru.sopka.analytics;
+
+import org.springframework.boot.SpringApplication;
+import org.springframework.boot.autoconfigure.SpringBootApplication;
+
+@SpringBootApplication
+public class AnalyticsServiceApplication {
+
+	public static void main(String[] args) {
+		SpringApplication.run(AnalyticsServiceApplication.class, args);
+	}
+
+}
+
+
+--- analytics-service\src\main\java\ru\sopka\analytics\device\Device.java ---
+package ru.sopka.analytics.device;
+
+import java.math.BigDecimal;
+
+public record Device(
+        Long id,
+        String name,
+        String deviceType,
+        String status,
+        BigDecimal cpuLoad,
+        String zone
+) {}
+
+--- analytics-service\src\main\java\ru\sopka\analytics\device\DeviceController.java ---
+package ru.sopka.analytics.device;
+
+import org.springframework.web.bind.annotation.*;
+
+import java.util.List;
+
+@RestController
+@RequestMapping("/api/v1/devices")
+@CrossOrigin(origins = "http://localhost:3000")
+public class DeviceController {
+
+    private final DeviceRepository repo;
+
+    public DeviceController(DeviceRepository repo) {
+        this.repo = repo;
+    }
+
+    @GetMapping
+    public List<Device> getAll() {
+        return repo.findAll();
+    }
+
+    @PostMapping
+    public Device create(@RequestBody Device d) {
+        return repo.insert(d);
+    }
+
+    @PutMapping("/{id}")
+    public Device update(@PathVariable Long id, @RequestBody Device d) {
+        return repo.update(id, d);
+    }
+
+    @DeleteMapping("/{id}")
+    public void delete(@PathVariable Long id) {
+        repo.delete(id);
+    }
+}
+
+--- analytics-service\src\main\java\ru\sopka\analytics\device\DeviceRepository.java ---
+package ru.sopka.analytics.device;
+
+import org.springframework.jdbc.core.simple.JdbcClient;
+import org.springframework.stereotype.Repository;
+
+import java.util.List;
+
+@Repository
+public class DeviceRepository {
+
+    private final JdbcClient jdbc;
+
+    public DeviceRepository(JdbcClient jdbc) {
+        this.jdbc = jdbc;
+    }
+
+    public List<Device> findAll() {
+        return jdbc.sql("""
+                SELECT id, name, device_type, status, cpu_load, zone
+                FROM devices ORDER BY id
+                """)
+            .query((rs, n) -> new Device(
+                rs.getLong("id"),
+                rs.getString("name"),
+                rs.getString("device_type"),
+                rs.getString("status"),
+                rs.getBigDecimal("cpu_load"),
+                rs.getString("zone")
+            ))
+            .list();
+    }
+
+    public Device insert(Device d) {
+        Long id = jdbc.sql("""
+                INSERT INTO devices(name, device_type, status, cpu_load, zone)
+                VALUES (?, ?, ?, ?, ?) RETURNING id
+                """)
+            .param(d.name())
+            .param(d.deviceType())
+            .param(d.status())
+            .param(d.cpuLoad())
+            .param(d.zone())
+            .query(Long.class)
+            .single();
+        return new Device(id, d.name(), d.deviceType(), d.status(), d.cpuLoad(), d.zone());
+    }
+
+    public Device update(Long id, Device d) {
+        jdbc.sql("""
+                UPDATE devices SET name=?, device_type=?, status=?, cpu_load=?, zone=?
+                WHERE id=?
+                """)
+            .param(d.name())
+            .param(d.deviceType())
+            .param(d.status())
+            .param(d.cpuLoad())
+            .param(d.zone())
+            .param(id)
+            .update();
+        return new Device(id, d.name(), d.deviceType(), d.status(), d.cpuLoad(), d.zone());
+    }
+
+    public void delete(Long id) {
+        jdbc.sql("DELETE FROM devices WHERE id=?").param(id).update();
+    }
+}
+
+--- analytics-service\src\test\java\ru\sopka\analytics\AnalyticsServiceApplicationTests.java ---
+package ru.sopka.analytics;
+
+import org.junit.jupiter.api.Test;
+import org.springframework.boot.test.context.SpringBootTest;
+
+@SpringBootTest
+class AnalyticsServiceApplicationTests {
+
+	@Test
+	void contextLoads() {
+	}
+
+}
+
+
+===== LIQUIBASE =====
+
+--- analytics-service\src\main\resources\db\changelog\db.changelog-master.yaml ---
+
+databaseChangeLog:
+  - changeSet:
+      id: 001-create-test-table
+      author: sopka
+      changes:
+        - createTable:
+            tableName: test
+            columns:
+              - column:
+                  name: id
+                  type: BIGINT
+                  autoIncrement: true
+                  constraints:
+                    primaryKey: true
+                    nullable: false
+              - column:
+                  name: name
+                  type: VARCHAR(100)
+                  constraints:
+                    nullable: false
+              - column:
+                  name: value
+                  type: NUMERIC(10, 2)
+                  constraints:
+                    nullable: false
+
+        - insert:
+            tableName: test
+            columns:
+              - column:
+                  name: name
+                  value: camera_2
+              - column:
+                  name: value
+                  valueNumeric: 20
+
+
+===== DOCKER PS =====
+NAMES            STATUS                       PORTS
+sopka-frontend   Exited (143) 3 minutes ago   
+sopka-postgres   Exited (0) 3 minutes ago     
+sopka-kafka      Exited (143) 3 minutes ago   
+
+===== LOGS: sopka-ingestor (tail 80) =====
+docker : Error response from daemon: No such container: sopka-ingestor
+строка:3 знак:3
++   docker logs --tail 80 $c 2>&1 | Out-File $out -Append -Encoding utf ...
++   ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+    + CategoryInfo          : NotSpecified: (Error response ... sopka-ingestor:String) [], RemoteException
+    + FullyQualifiedErrorId : NativeCommandError
+ 
+
+===== LOGS: sopka-analytics (tail 80) =====
+docker : Error response from daemon: No such container: sopka-analytics
+строка:3 знак:3
++   docker logs --tail 80 $c 2>&1 | Out-File $out -Append -Encoding utf ...
++   ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+    + CategoryInfo          : NotSpecified: (Error response ...sopka-analytics:String) [], RemoteException
+    + FullyQualifiedErrorId : NativeCommandError
+ 
+
+===== LOGS: sopka-kafka (tail 80) =====
+[2026-12-12 04:08:29,517] INFO [broker-1-ThrottledChannelReaper-ControllerMutation]: Shutting down (kafka.server.ClientQuotaManager$ThrottledChannelReaper)
+[2026-12-12 04:08:29,517] INFO [broker-1-ThrottledChannelReaper-ControllerMutation]: Stopped (kafka.server.ClientQuotaManager$ThrottledChannelReaper)
+[2026-12-12 04:08:29,517] INFO [broker-1-ThrottledChannelReaper-ControllerMutation]: Shutdown completed (kafka.server.ClientQuotaManager$ThrottledChannelReaper)
+[2026-12-12 04:08:29,519] INFO [SocketServer listenerType=BROKER, nodeId=1] Shutting down socket server (kafka.network.SocketServer)
+[2026-12-12 04:08:29,542] INFO [SocketServer listenerType=BROKER, nodeId=1] Shutdown completed (kafka.network.SocketServer)
+[2026-12-12 04:08:29,544] INFO Broker and topic stats closed (org.apache.kafka.storage.log.metrics.BrokerTopicStats)
+[2026-12-12 04:08:29,544] INFO [share-group-lock-timeout-reaper]: Shutting down (org.apache.kafka.server.util.timer.SystemTimerReaper$Reaper)
+[2026-12-12 04:08:29,546] INFO [share-group-lock-timeout-reaper]: Stopped (org.apache.kafka.server.util.timer.SystemTimerReaper$Reaper)
+[2026-12-12 04:08:29,546] INFO [share-group-lock-timeout-reaper]: Shutdown completed (org.apache.kafka.server.util.timer.SystemTimerReaper$Reaper)
+[2026-12-12 04:08:29,549] INFO [PersisterStateManager]: Shutting down (org.apache.kafka.server.share.persister.PersisterStateManager$SendThread)
+[2026-12-12 04:08:29,550] INFO [PersisterStateManager]: Shutdown completed (org.apache.kafka.server.share.persister.PersisterStateManager$SendThread)
+[2026-12-12 04:08:29,550] INFO [PersisterStateManager]: Stopped (org.apache.kafka.server.share.persister.PersisterStateManager$SendThread)
+[2026-12-12 04:08:29,550] INFO [persister-state-manager-reaper]: Shutting down (org.apache.kafka.server.util.timer.SystemTimerReaper$Reaper)
+[2026-12-12 04:08:29,551] INFO [persister-state-manager-reaper]: Shutdown completed (org.apache.kafka.server.util.timer.SystemTimerReaper$Reaper)
+[2026-12-12 04:08:29,551] INFO [persister-state-manager-reaper]: Stopped (org.apache.kafka.server.util.timer.SystemTimerReaper$Reaper)
+[2026-12-12 04:08:29,553] INFO [BrokerLifecycleManager id=1] closed event queue. (org.apache.kafka.queue.KafkaEventQueue)
+[2026-12-12 04:08:29,554] INFO [client-metrics-reaper]: Shutting down (org.apache.kafka.server.util.timer.SystemTimerReaper$Reaper)
+[2026-12-12 04:08:29,555] INFO [client-metrics-reaper]: Stopped (org.apache.kafka.server.util.timer.SystemTimerReaper$Reaper)
+[2026-12-12 04:08:29,555] INFO [client-metrics-reaper]: Shutdown completed (org.apache.kafka.server.util.timer.SystemTimerReaper$Reaper)
+[2026-12-12 04:08:29,557] INFO [BrokerServer id=1] shut down completed (kafka.server.BrokerServer)
+[2026-12-12 04:08:29,557] INFO [BrokerServer id=1] Transition from SHUTTING_DOWN to SHUTDOWN (kafka.server.BrokerServer)
+[2026-12-12 04:08:29,558] INFO [ControllerServer id=1] shutting down (kafka.server.ControllerServer)
+[2026-12-12 04:08:29,561] INFO [raft-expiration-reaper]: Shutting down (org.apache.kafka.raft.TimingWheelExpirationService$ExpiredOperationReaper)
+[2026-12-12 04:08:29,742] INFO [raft-expiration-reaper]: Stopped (org.apache.kafka.raft.TimingWheelExpirationService$ExpiredOperationReaper)
+[2026-12-12 04:08:29,742] INFO [raft-expiration-reaper]: Shutdown completed (org.apache.kafka.raft.TimingWheelExpirationService$ExpiredOperationReaper)
+[2026-12-12 04:08:29,743] INFO [kafka-1-raft-io-thread]: Shutting down (org.apache.kafka.raft.KafkaRaftClientDriver)
+[2026-12-12 04:08:29,744] INFO [RaftManager id=1] Beginning graceful shutdown (org.apache.kafka.raft.KafkaRaftClient)
+[2026-12-12 04:08:29,745] INFO [RaftManager id=1] Graceful shutdown completed (org.apache.kafka.raft.KafkaRaftClient)
+[2026-12-12 04:08:29,746] INFO [RaftManager id=1] Completed graceful shutdown of RaftClient (org.apache.kafka.raft.KafkaRaftClientDriver)
+[2026-12-12 04:08:29,746] INFO [kafka-1-raft-io-thread]: Stopped (org.apache.kafka.raft.KafkaRaftClientDriver)
+[2026-12-12 04:08:29,746] INFO [kafka-1-raft-io-thread]: Shutdown completed (org.apache.kafka.raft.KafkaRaftClientDriver)
+[2026-12-12 04:08:29,752] INFO [kafka-1-raft-outbound-request-thread]: Shutting down (org.apache.kafka.raft.KafkaNetworkChannel$SendThread)
+[2026-12-12 04:08:29,753] INFO [kafka-1-raft-outbound-request-thread]: Stopped (org.apache.kafka.raft.KafkaNetworkChannel$SendThread)
+[2026-12-12 04:08:29,753] INFO [kafka-1-raft-outbound-request-thread]: Shutdown completed (org.apache.kafka.raft.KafkaNetworkChannel$SendThread)
+[2026-12-12 04:08:29,758] INFO [ProducerStateManager partition=__cluster_metadata-0] Wrote producer snapshot at offset 45307 with 0 producer ids in 4 ms. (org.apache.kafka.storage.internals.log.ProducerStateManager)
+[2026-12-12 04:08:29,769] INFO [ControllerRegistrationManager id=1 incarnation=gcYRrfDpRVKNzjZs8vEndg] beginShutdown: shutting down event queue. (org.apache.kafka.queue.KafkaEventQueue)
+[2026-12-12 04:08:29,770] INFO [ControllerRegistrationManager id=1 incarnation=gcYRrfDpRVKNzjZs8vEndg] shutting down. (kafka.server.ControllerRegistrationManager)
+[2026-12-12 04:08:29,771] INFO [controller-1-to-controller-registration-channel-manager]: Shutting down (kafka.server.NodeToControllerRequestThread)
+[2026-12-12 04:08:29,771] INFO [controller-1-to-controller-registration-channel-manager]: Stopped (kafka.server.NodeToControllerRequestThread)
+[2026-12-12 04:08:29,771] INFO [controller-1-to-controller-registration-channel-manager]: Shutdown completed (kafka.server.NodeToControllerRequestThread)
+[2026-12-12 04:08:29,773] INFO Node to controller channel manager for registration shutdown (kafka.server.NodeToControllerChannelManagerImpl)
+[2026-12-12 04:08:29,774] INFO [ControllerRegistrationManager id=1 incarnation=gcYRrfDpRVKNzjZs8vEndg] closed event queue. (org.apache.kafka.queue.KafkaEventQueue)
+[2026-12-12 04:08:29,775] INFO [controller-1-to-controller-registration-channel-manager]: Shutdown completed (kafka.server.NodeToControllerRequestThread)
+[2026-12-12 04:08:29,775] WARN [NodeToControllerChannelManager id=1 name=registration] Attempting to close NetworkClient that has already been closed. (org.apache.kafka.clients.NetworkClient)
+[2026-12-12 04:08:29,775] INFO Node to controller channel manager for registration shutdown (kafka.server.NodeToControllerChannelManagerImpl)
+[2026-12-12 04:08:29,779] INFO [ControllerRegistrationManager id=1 incarnation=gcYRrfDpRVKNzjZs8vEndg] closed event queue. (org.apache.kafka.queue.KafkaEventQueue)
+[2026-12-12 04:08:29,784] INFO [SocketServer listenerType=CONTROLLER, nodeId=1] Stopping socket server request processors (kafka.network.SocketServer)
+[2026-12-12 04:08:29,792] INFO [SocketServer listenerType=CONTROLLER, nodeId=1] Stopped socket server request processors (kafka.network.SocketServer)
+[2026-12-12 04:08:29,793] INFO [QuorumController id=1] QuorumController#beginShutdown: shutting down event queue. (org.apache.kafka.queue.KafkaEventQueue)
+[2026-12-12 04:08:29,794] INFO [SocketServer listenerType=CONTROLLER, nodeId=1] Shutting down socket server (kafka.network.SocketServer)
+[2026-12-12 04:08:29,813] INFO [SocketServer listenerType=CONTROLLER, nodeId=1] Shutdown completed (kafka.network.SocketServer)
+[2026-12-12 04:08:29,815] INFO [data-plane Kafka Request Handler on Controller 1] shutting down (kafka.server.KafkaRequestHandlerPool)
+[2026-12-12 04:08:29,817] INFO [data-plane Kafka Request Handler on Controller 1] shut down completely (kafka.server.KafkaRequestHandlerPool)
+[2026-12-12 04:08:29,818] INFO [ExpirationReaper-1-AlterAcls]: Shutting down (org.apache.kafka.server.purgatory.DelayedOperationPurgatory$ExpiredOperationReaper)
+[2026-12-12 04:08:29,819] INFO [ExpirationReaper-1-AlterAcls]: Stopped (org.apache.kafka.server.purgatory.DelayedOperationPurgatory$ExpiredOperationReaper)
+[2026-12-12 04:08:29,819] INFO [ExpirationReaper-1-AlterAcls]: Shutdown completed (org.apache.kafka.server.purgatory.DelayedOperationPurgatory$ExpiredOperationReaper)
+[2026-12-12 04:08:29,821] INFO [controller-1-ThrottledChannelReaper-Fetch]: Shutting down (kafka.server.ClientQuotaManager$ThrottledChannelReaper)
+[2026-12-12 04:08:29,821] INFO [controller-1-ThrottledChannelReaper-Fetch]: Shutdown completed (kafka.server.ClientQuotaManager$ThrottledChannelReaper)
+[2026-12-12 04:08:29,821] INFO [controller-1-ThrottledChannelReaper-Fetch]: Stopped (kafka.server.ClientQuotaManager$ThrottledChannelReaper)
+[2026-12-12 04:08:29,822] INFO [controller-1-ThrottledChannelReaper-Produce]: Shutting down (kafka.server.ClientQuotaManager$ThrottledChannelReaper)
+[2026-12-12 04:08:29,822] INFO [controller-1-ThrottledChannelReaper-Produce]: Shutdown completed (kafka.server.ClientQuotaManager$ThrottledChannelReaper)
+[2026-12-12 04:08:29,822] INFO [controller-1-ThrottledChannelReaper-Request]: Shutting down (kafka.server.ClientQuotaManager$ThrottledChannelReaper)
+[2026-12-12 04:08:29,822] INFO [controller-1-ThrottledChannelReaper-Produce]: Stopped (kafka.server.ClientQuotaManager$ThrottledChannelReaper)
+[2026-12-12 04:08:29,823] INFO [controller-1-ThrottledChannelReaper-Request]: Shutdown completed (kafka.server.ClientQuotaManager$ThrottledChannelReaper)
+[2026-12-12 04:08:29,823] INFO [controller-1-ThrottledChannelReaper-Request]: Stopped (kafka.server.ClientQuotaManager$ThrottledChannelReaper)
+[2026-12-12 04:08:29,823] INFO [controller-1-ThrottledChannelReaper-ControllerMutation]: Shutting down (kafka.server.ClientQuotaManager$ThrottledChannelReaper)
+[2026-12-12 04:08:29,823] INFO [controller-1-ThrottledChannelReaper-ControllerMutation]: Stopped (kafka.server.ClientQuotaManager$ThrottledChannelReaper)
+[2026-12-12 04:08:29,823] INFO [controller-1-ThrottledChannelReaper-ControllerMutation]: Shutdown completed (kafka.server.ClientQuotaManager$ThrottledChannelReaper)
+[2026-12-12 04:08:29,823] INFO [QuorumController id=1] closed event queue. (org.apache.kafka.queue.KafkaEventQueue)
+[2026-12-12 04:08:29,827] INFO [SharedServer id=1] Stopping SharedServer (kafka.server.SharedServer)
+[2026-12-12 04:08:29,828] INFO [MetadataLoader id=1] beginShutdown: shutting down event queue. (org.apache.kafka.queue.KafkaEventQueue)
+[2026-12-12 04:08:29,829] INFO [SnapshotGenerator id=1] close: shutting down event queue. (org.apache.kafka.queue.KafkaEventQueue)
+[2026-12-12 04:08:29,829] INFO [SnapshotGenerator id=1] closed event queue. (org.apache.kafka.queue.KafkaEventQueue)
+[2026-12-12 04:08:29,830] INFO [MetadataLoader id=1] closed event queue. (org.apache.kafka.queue.KafkaEventQueue)
+[2026-12-12 04:08:29,831] INFO [SnapshotGenerator id=1] closed event queue. (org.apache.kafka.queue.KafkaEventQueue)
+[2026-12-12 04:08:29,832] INFO Metrics scheduler closed (org.apache.kafka.common.metrics.Metrics)
+[2026-12-12 04:08:29,832] INFO Closing reporter org.apache.kafka.common.metrics.JmxReporter (org.apache.kafka.common.metrics.Metrics)
+[2026-12-12 04:08:29,833] INFO Metrics reporters closed (org.apache.kafka.common.metrics.Metrics)
+[2026-12-12 04:08:29,834] INFO App info kafka.server for 1 unregistered (org.apache.kafka.common.utils.AppInfoParser)
+[2026-12-12 04:08:29,836] INFO App info kafka.server for 1 unregistered (org.apache.kafka.common.utils.AppInfoParser)
+
+===== LOGS: sopka-postgres (tail 80) =====
+docker : 2026-12-11 14:43:18.745 UTC [2495] STATEMENT:  CREATE TABLE public.test (id BIGINT GENERATED BY DEFAULT AS IDE
+NTITY NOT NULL, name VARCHAR(100) NOT NULL, value numeric(10, 2) NOT NULL, CONSTRAINT test_pkey PRIMARY KEY (id))
+строка:3 знак:3
++   docker logs --tail 80 $c 2>&1 | Out-File $out -Append -Encoding utf ...
++   ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+    + CategoryInfo          : NotSpecified: (2026-12-11 14:4...IMARY KEY (id)):String) [], RemoteException
+    + FullyQualifiedErrorId : NativeCommandError
+ 
+2026-12-11 14:45:57.341 UTC [86] ERROR:  relation "test" does not exist at character 43
+2026-12-11 14:45:57.341 UTC [86] STATEMENT:  -- ╨з╤В╨╡╨╜╨╕╨╡ ╨┤╨░╨╜╨╜╤Л╤Е
+	SELECT name, value FROM test
+	
+2026-12-11 14:46:13.550 UTC [2783] ERROR:  relation "public.databasechangeloglock" does not exist at character 22
+2026-12-11 14:46:13.550 UTC [2783] STATEMENT:  SELECT COUNT(*) FROM public.databasechangeloglock
+2026-12-11 14:47:40.686 UTC [27] LOG:  checkpoint starting: time
+2026-12-11 14:47:46.888 UTC [27] LOG:  checkpoint complete: wrote 62 buffers (0.4%); 0 WAL file(s) added, 0 removed, 0 
+recycled; write=6.151 s, sync=0.019 s, total=6.204 s; sync files=45, longest=0.004 s, average=0.001 s; distance=291 kB,
+ estimate=291 kB; lsn=0/19F6D08, redo lsn=0/19F6CD0
+2026-12-11 14:57:41.044 UTC [27] LOG:  checkpoint starting: time
+2026-12-11 14:57:45.027 UTC [27] LOG:  checkpoint complete: wrote 40 buffers (0.2%); 0 WAL file(s) added, 0 removed, 0 
+recycled; write=3.923 s, sync=0.032 s, total=3.983 s; sync files=34, longest=0.018 s, average=0.001 s; distance=147 kB,
+ estimate=277 kB; lsn=0/1A1BAA0, redo lsn=0/1A1BA68
+2026-12-11 15:04:21.852 UTC [1] LOG:  received fast shutdown request
+2026-12-11 15:04:21.858 UTC [1] LOG:  aborting any active transactions
+2026-12-11 15:04:21.859 UTC [4158] FATAL:  terminating connection due to administrator command
+2026-12-11 15:04:21.859 UTC [4151] FATAL:  terminating connection due to administrator command
+2026-12-11 15:04:21.860 UTC [4157] FATAL:  terminating connection due to administrator command
+2026-12-11 15:04:21.861 UTC [4156] FATAL:  terminating connection due to administrator command
+2026-12-11 15:04:21.861 UTC [4155] FATAL:  terminating connection due to administrator command
+2026-12-11 15:04:21.862 UTC [4154] FATAL:  terminating connection due to administrator command
+2026-12-11 15:04:21.862 UTC [4153] FATAL:  terminating connection due to administrator command
+2026-12-11 15:04:21.862 UTC [4152] FATAL:  terminating connection due to administrator command
+2026-12-11 15:04:21.870 UTC [4148] FATAL:  terminating connection due to administrator command
+2026-12-11 15:04:21.870 UTC [4141] FATAL:  terminating connection due to administrator command
+2026-12-11 15:04:21.873 UTC [85] FATAL:  terminating connection due to administrator command
+2026-12-11 15:04:21.877 UTC [84] FATAL:  terminating connection due to administrator command
+2026-12-11 15:04:21.896 UTC [1] LOG:  background worker "logical replication launcher" (PID 40) exited with exit code 1
+2026-12-11 15:04:21.924 UTC [27] LOG:  shutting down
+2026-12-11 15:04:21.929 UTC [27] LOG:  checkpoint starting: shutdown immediate
+2026-12-11 15:04:21.953 UTC [27] LOG:  checkpoint complete: wrote 3 buffers (0.0%); 0 WAL file(s) added, 0 removed, 0 r
+ecycled; write=0.001 s, sync=0.006 s, total=0.029 s; sync files=3, longest=0.005 s, average=0.002 s; distance=0 kB, est
+imate=249 kB; lsn=0/1A1BB50, redo lsn=0/1A1BB50
+2026-12-11 15:04:21.976 UTC [1] LOG:  database system is shut down
+2026-12-11 15:04:23.085 UTC [1] LOG:  starting PostgreSQL 16.16 (Debian 16.16-1.pgdg13+1) on x86_64-pc-linux-gnu, compi
+led by gcc (Debian 14.2.0-19) 14.2.0, 64-bit
+2026-12-11 15:04:23.086 UTC [1] LOG:  listening on IPv4 address "0.0.0.0", port 5432
+2026-12-11 15:04:23.087 UTC [1] LOG:  listening on IPv6 address "::", port 5432
+2026-12-11 15:04:23.094 UTC [1] LOG:  listening on Unix socket "/var/run/postgresql/.s.PGSQL.5432"
+2026-12-11 15:04:23.105 UTC [28] LOG:  database system was shut down at 2026-12-11 15:04:21 UTC
+
+2026-12-11 15:04:23.121 UTC [1] LOG:  database system is ready to accept connections
+PostgreSQL Database directory appears to contain a database; Skipping initialization
+
+2026-12-11 15:07:01.820 UTC [1] LOG:  received fast shutdown request
+2026-12-11 15:07:01.828 UTC [1] LOG:  aborting any active transactions
+2026-12-11 15:07:01.833 UTC [1] LOG:  background worker "logical replication launcher" (PID 31) exited with exit code 1
+2026-12-11 15:07:01.835 UTC [26] LOG:  shutting down
+2026-12-11 15:07:01.839 UTC [26] LOG:  checkpoint starting: shutdown immediate
+2026-12-11 15:07:01.864 UTC [26] LOG:  checkpoint complete: wrote 4 buffers (0.0%); 0 WAL file(s) added, 0 removed, 0 r
+ecycled; write=0.007 s, sync=0.006 s, total=0.030 s; sync files=3, longest=0.004 s, average=0.002 s; distance=5 kB, est
+imate=5 kB; lsn=0/1A1D338, redo lsn=0/1A1D338
+2026-12-11 15:07:01.877 UTC [1] LOG:  database system is shut down
+
+PostgreSQL Database directory appears to contain a database; Skipping initialization
+
+2026-12-11 15:09:17.059 UTC [1] LOG:  starting PostgreSQL 16.16 (Debian 16.16-1.pgdg13+1) on x86_64-pc-linux-gnu, compi
+led by gcc (Debian 14.2.0-19) 14.2.0, 64-bit
+2026-12-11 15:09:17.061 UTC [1] LOG:  listening on IPv4 address "0.0.0.0", port 5432
+2026-12-11 15:09:17.061 UTC [1] LOG:  listening on IPv6 address "::", port 5432
+2026-12-11 15:09:17.073 UTC [1] LOG:  listening on Unix socket "/var/run/postgresql/.s.PGSQL.5432"
+2026-12-11 15:09:17.085 UTC [29] LOG:  database system was shut down at 2026-12-11 15:07:01 UTC
+2026-12-11 15:09:17.102 UTC [1] LOG:  database system is ready to accept connections
+2026-12-11 15:10:50.075 UTC [1] LOG:  received fast shutdown request
+2026-12-11 15:10:50.082 UTC [1] LOG:  aborting any active transactions
+2026-12-11 15:10:50.088 UTC [1] LOG:  background worker "logical replication launcher" (PID 32) exited with exit code 1
+2026-12-11 15:10:50.088 UTC [27] LOG:  shutting down
+
+2026-12-11 15:10:50.091 UTC [27] LOG:  checkpoint starting: shutdown immediate
+PostgreSQL Database directory appears to contain a database; Skipping initialization
+
+2026-12-11 15:10:50.120 UTC [27] LOG:  checkpoint complete: wrote 8 buffers (0.0%); 0 WAL file(s) added, 0 removed, 0 r
+ecycled; write=0.006 s, sync=0.008 s, total=0.033 s; sync files=5, longest=0.004 s, average=0.002 s; distance=15 kB, es
+timate=15 kB; lsn=0/1A21160, redo lsn=0/1A21160
+2026-12-11 15:10:50.131 UTC [1] LOG:  database system is shut down
+2026-12-12 03:59:39.038 UTC [1] LOG:  starting PostgreSQL 16.16 (Debian 16.16-1.pgdg13+1) on x86_64-pc-linux-gnu, compi
+led by gcc (Debian 14.2.0-19) 14.2.0, 64-bit
+2026-12-12 03:59:39.039 UTC [1] LOG:  listening on IPv4 address "0.0.0.0", port 5432
+2026-12-12 03:59:39.039 UTC [1] LOG:  listening on IPv6 address "::", port 5432
+2026-12-12 03:59:39.045 UTC [1] LOG:  listening on Unix socket "/var/run/postgresql/.s.PGSQL.5432"
+2026-12-12 03:59:39.057 UTC [29] LOG:  database system was shut down at 2026-12-11 15:10:50 UTC
+2026-12-12 03:59:39.078 UTC [1] LOG:  database system is ready to accept connections
+2026-12-12 04:04:39.157 UTC [27] LOG:  checkpoint starting: time
+2026-12-12 04:04:39.180 UTC [27] LOG:  checkpoint complete: wrote 3 buffers (0.0%); 0 WAL file(s) added, 0 removed, 0 r
+ecycled; write=0.008 s, sync=0.003 s, total=0.024 s; sync files=2, longest=0.002 s, average=0.002 s; distance=0 kB, est
+imate=0 kB; lsn=0/1A21248, redo lsn=0/1A21210
+2026-12-12 04:08:28.556 UTC [1] LOG:  received fast shutdown request
+2026-12-12 04:08:28.561 UTC [1] LOG:  aborting any active transactions
+2026-12-12 04:08:28.567 UTC [1] LOG:  background worker "logical replication launcher" (PID 32) exited with exit code 1
+2026-12-12 04:08:28.567 UTC [27] LOG:  shutting down
+2026-12-12 04:08:28.570 UTC [27] LOG:  checkpoint starting: shutdown immediate
+2026-12-12 04:08:28.586 UTC [27] LOG:  checkpoint complete: wrote 0 buffers (0.0%); 0 WAL file(s) added, 0 removed, 0 r
+ecycled; write=0.001 s, sync=0.001 s, total=0.019 s; sync files=0, longest=0.000 s, average=0.000 s; distance=0 kB, est
+imate=0 kB; lsn=0/1A212F8, redo lsn=0/1A212F8
+2026-12-12 04:08:28.596 UTC [1] LOG:  database system is shut down
+
+===== GIT STATUS =====
+?? $null
+?? DAIRY.MD
+?? "Docker Desktop.lnk"
+?? README.MD
+?? README_2.md
+?? TODO.MD
+?? analytics-service/
+?? bi-frontend/
+?? diagram.svg
+?? docker-compose.yml
+?? project_snapshot.txt
+
+===== DONE =====
